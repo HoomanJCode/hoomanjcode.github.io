@@ -69,13 +69,13 @@
       scene = buildScene(THREE, canvas, isSmallScreen, palette, lights);
     } catch (error) {
       // The planet is decorative — skip when WebGL is unavailable.
-      console.warn('Planet artwork skipped:', error);
+      console.debug('Optional planet artwork skipped:', error);
       return;
     }
     wireUp(THREE, scene, canvas, orbit, reducedMotion);
   }).catch((error) => {
     // Three.js failed to load — the hero still works without the planet.
-    console.warn('Planet artwork skipped (three.js failed to load):', error);
+    console.debug('Optional planet artwork skipped (Three.js failed to load):', error);
   });
   };
 
