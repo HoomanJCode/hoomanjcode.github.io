@@ -86,7 +86,7 @@ At the top of the portfolio on desktop, press **W**, **A**, **S**, or **D** to p
 │   🖼️ Canvas 2D         →  FxPlanet generative art           │
 │   ⚛️ Vanilla JS        →  Physics, scroll, animations       │
 │   🎨 Pure CSS          →  Responsive design, animations     │
-│   🚀 GitHub Pages      →  Static deployment                 │
+│   🚀 GitHub Actions    →  Static releases to the VPS         │
 │                                                             │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -108,6 +108,13 @@ python3 -m http.server 4173
 Then open **http://localhost:4173** 🎉
 
 > 📡 *Three.js is vendored locally (vendor/three), so the 3D scene works offline.*
+
+## Production deployment
+
+The portfolio is served by its dedicated container at `hooman.jlpr.ir`. A
+profile-only GitHub Actions workflow deploys revisions from `master`; it does
+not run Charsu's Compose release. See [DEPLOYMENT.md](DEPLOYMENT.md) for the
+workflow, restricted VPS access, and secret setup.
 
 ---
 
