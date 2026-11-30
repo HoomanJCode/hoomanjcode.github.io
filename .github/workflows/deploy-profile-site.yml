@@ -1,0 +1,77 @@
+name: Deploy profile site
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full profile commit SHA to deploy; leave empty for this run's revision.
+        required: false
+        type: string
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: profile-site-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PROFILE_REVISION: ${{ github.event.inputs.revision || github.sha }}
+      PROFILE_VPS_HOST: ${{ vars.PROFILE_VPS_HOST }}
+      PROFILE_VPS_USER: ${{ vars.PROFILE_VPS_USER }}
+      PROFILE_VPS_KNOWN_HOSTS: ${{ vars.PROFILE_VPS_KNOWN_HOSTS }}
+      PROFILE_VPS_SSH_KEY: ${{ secrets.PROFILE_VPS_SSH_KEY }}
+    steps:
+      - name: Deploy exact profile revision
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          fail() {
+            printf 'Profile deployment failed: %s\n' "$*" >&2
+            exit 1
+          }
+
+          [[ "$PROFILE_REVISION" =~ ^[0-9a-f]{40}$ ]] \
+            || fail 'revision must be one full 40-character commit SHA'
+          [[ "$PROFILE_VPS_HOST" =~ ^[A-Za-z0-9.-]+$ || "$PROFILE_VPS_HOST" =~ ^[0-9A-Fa-f:]+$ ]] \
+            || fail 'PROFILE_VPS_HOST must be a hostname or IP address'
+          [[ "$PROFILE_VPS_USER" == 'profile-deploy' ]] \
+            || fail 'PROFILE_VPS_USER must be the restricted profile-deploy account'
+          [[ -n "$PROFILE_VPS_SSH_KEY" ]] || fail 'PROFILE_VPS_SSH_KEY is not configured'
+          [[ "$PROFILE_VPS_KNOWN_HOSTS" == "$PROFILE_VPS_HOST ssh-ed25519 "* ]] \
+            || fail 'known-hosts entry does not pin the configured host to its Ed25519 key'
+
+          ssh_key_file="$RUNNER_TEMP/profile-deploy-key"
+          known_hosts_file="$RUNNER_TEMP/profile-deploy-known-hosts"
+          umask 077
+          printf '%s\n' "$PROFILE_VPS_SSH_KEY" > "$ssh_key_file"
+          printf '%s\n' "$PROFILE_VPS_KNOWN_HOSTS" > "$known_hosts_file"
+          chmod 0600 "$ssh_key_file" "$known_hosts_file"
+          trap 'rm -f -- "$ssh_key_file" "$known_hosts_file"' EXIT
+
+          ssh-keygen -lf "$known_hosts_file" >/dev/null \
+            || fail 'PROFILE_VPS_KNOWN_HOSTS is not a valid OpenSSH host key'
+          ssh -F /dev/null -i "$ssh_key_file" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$known_hosts_file" \
+            -o GlobalKnownHostsFile=/dev/null \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=20 \
+            -o ServerAliveCountMax=3 \
+            "$PROFILE_VPS_USER@$PROFILE_VPS_HOST" \
+            "deploy-profile $PROFILE_REVISION"
+
+          curl --fail --silent --show-error \
+            --retry 5 --retry-all-errors --retry-delay 2 --max-time 30 \
+            --output /dev/null https://hooman.jlpr.ir/
