@@ -21,10 +21,15 @@ for tool in getent id useradd usermod grep tr install mktemp visudo sudo openssl
   command -v "$tool" >/dev/null 2>&1 || fail "required command is missing: $tool"
 done
 
-updater='/opt/CafeVipClub_test/Deploy/vps/update-profile-site.sh'
-[[ -x "$updater" ]] || fail "profile updater is missing: $updater"
-grep -Fq '/run/lock/vipshot-vps-deploy.lock' "$updater" \
-  || fail 'profile updater is not yet coordinated with Charsu VPS releases'
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+for file in update-profile-site.sh docker-compose.yml hooman.caddy; do
+  [[ -s "$script_dir/$file" && ! -L "$script_dir/$file" ]] \
+    || fail "required profile deployment asset is missing or unsafe: $file"
+done
+for tool in docker flock; do
+  command -v "$tool" >/dev/null 2>&1 || fail "required command is missing: $tool"
+done
+docker compose version >/dev/null 2>&1 || fail 'Docker Compose v2 is required'
 
 generated_password="$(openssl rand -hex 32)"
 password_hash="$(openssl passwd -6 "$generated_password")"
@@ -56,6 +61,18 @@ fi
 chown profile-deploy:profile-deploy "$authorized_keys"
 chmod 0600 "$authorized_keys"
 
+profile_root='/opt/hooman-profile'
+profile_deployment_dir="$profile_root/deployment"
+caddy_extra_dir='/opt/vipshot-caddy-extra'
+install -d -o root -g root -m 0755 "$profile_root" "$profile_deployment_dir"
+install -d -o root -g root -m 0755 "$caddy_extra_dir"
+install -o root -g root -m 0755 "$script_dir/update-profile-site.sh" \
+  "$profile_deployment_dir/update-profile-site.sh"
+install -o root -g root -m 0644 "$script_dir/docker-compose.yml" \
+  "$profile_root/docker-compose.yml"
+install -o root -g root -m 0644 "$script_dir/hooman.caddy" \
+  "$caddy_extra_dir/hooman.caddy"
+
 install -d -o root -g root -m 0755 /usr/local/libexec
 cat > /usr/local/libexec/profile-site-ssh-bridge <<'BRIDGE'
 #!/usr/bin/env bash
@@ -86,7 +103,7 @@ fail() {
 [[ "$EUID" == 0 ]] || fail 'root privileges are required'
 [[ "$#" == 1 && "$1" =~ ^[0-9a-f]{40}$ ]] \
   || fail 'pass exactly one full 40-character commit SHA'
-updater='/opt/CafeVipClub_test/Deploy/vps/update-profile-site.sh'
+updater='/opt/hooman-profile/deployment/update-profile-site.sh'
 [[ -x "$updater" ]] || fail "profile updater is missing: $updater"
 exec /bin/bash "$updater" "$1"
 ROOT_DEPLOY
