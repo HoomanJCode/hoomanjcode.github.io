@@ -30,17 +30,8 @@ services:
       timeout: 5s
       retries: 3
       start_period: 5s
-    networks:
-      web-edge:
-        aliases:
-          - profile
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
-
-networks:
-  web-edge:
-    external: true
-    name: dev_vipshot_web_edge
