@@ -19,9 +19,8 @@ docker compose version >/dev/null 2>&1 || fail 'Docker Compose v2 is required'
 profile_dir='/opt/hooman-profile'
 releases_dir="$profile_dir/releases"
 release_dir="$releases_dir/$revision"
-caddy_extra_dir='/opt/vipshot-caddy-extra'
-caddy_route="$caddy_extra_dir/hooman.caddy"
 compose_file="$profile_dir/docker-compose.yml"
+site_hosting='/usr/local/sbin/site-hosting'
 archive=''
 extract_dir=''
 stage_dir=''
@@ -40,6 +39,7 @@ cleanup() {
     fi
     docker compose --project-name hooman-profile --file "$profile_dir/docker-compose.yml" \
       up -d >/dev/null 2>&1 || true
+    "$site_hosting" reconcile >/dev/null 2>&1 || true
     printf 'Profile update failed; restored the previous active release.\n' >&2
   fi
   [[ -z "$archive" ]] || rm -f -- "$archive"
@@ -51,24 +51,24 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-# The Charsu VPS release uses this host lock. Keep independent deployments
-# from replacing the shared Caddy edge at the same time.
-exec 8>/run/lock/vipshot-vps-deploy.lock
-flock -w 300 8 || fail 'another VPS release is still running'
-install -d -m 0755 "$profile_dir" "$releases_dir" "$caddy_extra_dir"
+install -d -m 0755 "$profile_dir" "$releases_dir"
 exec 9>"$profile_dir/.deploy.lock"
 flock -n 9 || fail 'another profile deployment is already running'
 
 [[ -s "$compose_file" && ! -L "$compose_file" ]] || fail 'profile Compose file is missing or unsafe'
-[[ -s "$caddy_route" && ! -L "$caddy_route" ]] || fail 'profile Caddy route is missing or unsafe'
+[[ -s "$profile_dir/site-manifest.json" && ! -L "$profile_dir/site-manifest.json" ]] \
+  || fail 'profile site manifest is missing or unsafe'
+[[ -x "$site_hosting" && ! -L "$site_hosting" ]] || fail 'host site-hosting service is missing or unsafe'
 grep -Fq 'container_name: hooman_profile_site' "$compose_file" \
   || fail 'profile Compose file does not define the dedicated container'
-grep -Fq 'name: dev_vipshot_web_edge' "$compose_file" \
-  || fail 'profile Compose file does not use the shared private web edge'
-grep -Fq 'hooman.jlpr.ir {' "$caddy_route" \
-  || fail 'profile Caddy fragment does not define its hostname'
-grep -Fq 'reverse_proxy profile:8080' "$caddy_route" \
-  || fail 'profile Caddy fragment does not target its container alias'
+grep -Fq '"hostname": "hooman.jlpr.ir"' "$profile_dir/site-manifest.json" \
+  || fail 'profile site manifest does not define its hostname'
+grep -Fq '"container": "hooman_profile_site"' "$profile_dir/site-manifest.json" \
+  || fail 'profile site manifest does not define its dedicated container'
+grep -Fq '"upstream": "profile"' "$profile_dir/site-manifest.json" \
+  || fail 'profile site manifest does not define its shared-network alias'
+"$site_hosting" list | grep -Eq '"site_id"[[:space:]]*:[[:space:]]*"hooman-profile"' \
+  || fail 'profile hostname is not registered with the host site-hosting service'
 docker compose --project-name hooman-profile --file "$compose_file" config --quiet
 
 if [[ -e "$profile_dir/current" && ! -L "$profile_dir/current" ]]; then
@@ -133,8 +133,7 @@ for attempt in {1..36}; do
 done
 [[ "$health" == healthy ]] || fail "dedicated profile container is not healthy (state: ${health:-missing})"
 
-docker exec dev_vipshot_caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-docker exec dev_vipshot_caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+"$site_hosting" reconcile
 current_switched=0
 
 printf 'Profile site now serves GitHub revision %s from %s\n' "$revision" "$release_dir"

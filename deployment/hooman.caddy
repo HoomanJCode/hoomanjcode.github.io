@@ -1,4 +1,0 @@
-hooman.jlpr.ir {
-	encode zstd gzip
-	reverse_proxy profile:8080
-}

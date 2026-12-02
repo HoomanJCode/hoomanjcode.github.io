@@ -9,6 +9,10 @@ fail() {
 
 [[ "$EUID" == 0 ]] || fail 'run this one-time setup as root'
 [[ "$#" == 1 && -f "$1" && -r "$1" ]] || fail 'pass a readable file containing the deployment public key'
+site_hosting='/usr/local/sbin/site-hosting'
+[[ -x "$site_hosting" && ! -L "$site_hosting" ]] \
+  || fail 'install the VPS site-hosting package before provisioning this site'
+"$site_hosting" discover >/dev/null || fail 'the shared public edge is not ready for site provisioning'
 
 public_key=''
 IFS= read -r public_key < "$1" || [[ -n "$public_key" ]]
@@ -22,7 +26,7 @@ for tool in getent id useradd usermod grep tr install mktemp visudo sudo openssl
 done
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-for file in update-profile-site.sh docker-compose.yml hooman.caddy; do
+for file in update-profile-site.sh docker-compose.yml site-manifest.json; do
   [[ -s "$script_dir/$file" && ! -L "$script_dir/$file" ]] \
     || fail "required profile deployment asset is missing or unsafe: $file"
 done
@@ -63,15 +67,13 @@ chmod 0600 "$authorized_keys"
 
 profile_root='/opt/hooman-profile'
 profile_deployment_dir="$profile_root/deployment"
-caddy_extra_dir='/opt/vipshot-caddy-extra'
 install -d -o root -g root -m 0755 "$profile_root" "$profile_deployment_dir"
-install -d -o root -g root -m 0755 "$caddy_extra_dir"
 install -o root -g root -m 0755 "$script_dir/update-profile-site.sh" \
   "$profile_deployment_dir/update-profile-site.sh"
 install -o root -g root -m 0644 "$script_dir/docker-compose.yml" \
   "$profile_root/docker-compose.yml"
-install -o root -g root -m 0644 "$script_dir/hooman.caddy" \
-  "$caddy_extra_dir/hooman.caddy"
+install -o root -g root -m 0644 "$script_dir/site-manifest.json" \
+  "$profile_root/site-manifest.json"
 
 install -d -o root -g root -m 0755 /usr/local/libexec
 cat > /usr/local/libexec/profile-site-ssh-bridge <<'BRIDGE'
@@ -160,3 +162,5 @@ if ! grep -Fxq 'passwordauthentication no' <<<"$effective_ssh_config" \
 fi
 
 printf 'Restricted profile deployment access installed for profile-deploy.\n'
+printf 'After the host site-hosting service is installed and approved, register this site with:\n'
+printf '  /usr/local/sbin/site-hosting route-add /opt/hooman-profile/site-manifest.json\n'

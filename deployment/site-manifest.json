@@ -1,0 +1,7 @@
+{
+  "site_id": "hooman-profile",
+  "hostname": "hooman.jlpr.ir",
+  "container": "hooman_profile_site",
+  "upstream": "profile",
+  "port": 8080
+}
