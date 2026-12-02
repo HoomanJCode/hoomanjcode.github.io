@@ -51,15 +51,17 @@ if ('IntersectionObserver' in window) {
 }
 
 const sections = [...document.querySelectorAll('.scene-section')];
-
-const sectionObserver = new IntersectionObserver((entries) => {
-  entries.forEach((entry) => {
-    if (entry.isIntersecting) {
-      document.body.dataset.scene = entry.target.dataset.scene;
-      applySceneTheme(entry.target.dataset.scene);
-    }
-  });
-}, { threshold: .55 });
+if ('IntersectionObserver' in window) {
+  const sectionObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        document.body.dataset.scene = entry.target.dataset.scene;
+        applySceneTheme(entry.target.dataset.scene);
+      }
+    });
+  }, { threshold: .55 });
+  sections.forEach((section) => sectionObserver.observe(section));
+}
 
 window.__appDone = true;
 
@@ -169,4 +171,3 @@ if (ticker && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
   // marquee mid-grab).
   ticker.addEventListener('dragstart', (event) => event.preventDefault());
 }
-sections.forEach((section) => sectionObserver.observe(section));
